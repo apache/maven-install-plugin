@@ -84,7 +84,7 @@
     <!-- version.maven-surefire was renamed to surefire.version in apache parent 40;
          keep the old property name as an alias so IT poms using @version.maven-surefire@ keep working -->
     <version.maven-surefire>${surefire.version}</version.maven-surefire>
-    <mockitoVersion>5.24.0</mockitoVersion>
+    <mockitoVersion>5.25.0</mockitoVersion>
     <version.plexus-xml>4.0.1</version.plexus-xml>
     <version.maven-plugin-tools>4.0.0-beta-2</version.maven-plugin-tools>
 
