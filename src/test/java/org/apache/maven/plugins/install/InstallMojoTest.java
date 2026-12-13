@@ -37,6 +37,7 @@ import org.apache.maven.api.plugin.testing.InjectMojo;
 import org.apache.maven.api.plugin.testing.MojoParameter;
 import org.apache.maven.api.plugin.testing.MojoTest;
 import org.apache.maven.artifact.Artifact;
+import org.apache.maven.artifact.DefaultArtifact;
 import org.apache.maven.artifact.handler.DefaultArtifactHandler;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.model.Build;
@@ -576,7 +577,7 @@ class InstallMojoTest {
     }
 
     private static Artifact pomArtifact(MavenProject project) {
-        return new org.apache.maven.artifact.DefaultArtifact(
+        return new DefaultArtifact(
                 project.getGroupId(),
                 project.getArtifactId(),
                 project.getVersion(),
@@ -634,7 +635,7 @@ class InstallMojoTest {
     }
 
     private void setProjectArtifact(MavenProject mavenProject) throws IOException {
-        org.apache.maven.artifact.DefaultArtifact artifact = new org.apache.maven.artifact.DefaultArtifact(
+        DefaultArtifact artifact = new DefaultArtifact(
                 mavenProject.getGroupId(),
                 mavenProject.getArtifactId(),
                 mavenProject.getVersion(),
