@@ -19,6 +19,7 @@
 package org.apache.maven.plugins.install;
 
 import java.io.File;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -527,7 +528,7 @@ class InstallFileMojoTest {
                 + pomXml("org.example", "embedded-lib", "1.0");
         // IBM500 and IBM037 disagree on the EBCDIC variant byte for '!': a screen that decodes the
         // whole document as IBM037 sees "<|DOCTYPE" and misses the DTD. The declared code page must win.
-        byte[] bytes = xxePom.getBytes(java.nio.charset.Charset.forName("IBM500"));
+        byte[] bytes = xxePom.getBytes(Charset.forName("IBM500"));
         Path jar = createJarWithEntryBytes(bytes, "META-INF/maven/org.example/embedded-lib/pom.xml");
         setVariableValueToObject(mojo, "file", jar);
 
@@ -554,7 +555,7 @@ class InstallFileMojoTest {
         String body = "<!DOCTYPE project [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>"
                 + pomXml("org.example", "embedded-lib", "1.0");
         byte[] declBytes = decl.toString().getBytes(StandardCharsets.US_ASCII);
-        byte[] bodyBytes = body.getBytes(java.nio.charset.Charset.forName("IBM037"));
+        byte[] bodyBytes = body.getBytes(Charset.forName("IBM037"));
         byte[] bytes = new byte[declBytes.length + bodyBytes.length];
         System.arraycopy(declBytes, 0, bytes, 0, declBytes.length);
         System.arraycopy(bodyBytes, 0, bytes, declBytes.length, bodyBytes.length);
