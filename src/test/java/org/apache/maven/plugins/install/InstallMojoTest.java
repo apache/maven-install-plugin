@@ -57,6 +57,7 @@ import org.apache.maven.api.services.ArtifactInstaller;
 import org.apache.maven.api.services.ArtifactInstallerRequest;
 import org.apache.maven.api.services.ArtifactManager;
 import org.apache.maven.api.services.ProjectManager;
+import org.apache.maven.impl.DefaultArtifact;
 import org.apache.maven.impl.InternalSession;
 import org.codehaus.plexus.util.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
@@ -316,8 +317,8 @@ class InstallMojoTest {
     private InternalSession createSession() {
         InternalSession session = SessionMock.getMockSession(LOCAL_REPO);
         when(session.getArtifact(any()))
-                .thenAnswer(iom -> new org.apache.maven.impl.DefaultArtifact(
-                        session, iom.getArgument(0, org.eclipse.aether.artifact.Artifact.class)));
+                .thenAnswer(iom ->
+                        new DefaultArtifact(session, iom.getArgument(0, org.eclipse.aether.artifact.Artifact.class)));
         return session;
     }
 
