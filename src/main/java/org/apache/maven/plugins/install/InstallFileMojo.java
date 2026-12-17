@@ -32,6 +32,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.jar.JarEntry;
@@ -40,6 +41,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.apache.maven.artifact.ArtifactUtils;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.model.Model;
 import org.apache.maven.model.Parent;
@@ -184,6 +186,43 @@ public class InstallFileMojo extends AbstractMojo {
     @Parameter(property = "localRepositoryPath")
     private File localRepositoryPath;
 
+    /**
+     * Set to {@code true} to skip file installation, or to {@code releases} or {@code snapshots} to skip files
+     * with a matching artifact version. The version may come from {@code pomFile} or the JAR's embedded POM.
+     * Values are case-insensitive. An empty value or {@code false} installs the file. Other values fail the build.
+     *
+     * @since 3.3.0
+     */
+    @Parameter(property = "maven.install.file.skip", defaultValue = "false")
+    private String skip;
+
+    private enum SkipMode {
+        FALSE,
+        TRUE,
+        RELEASES,
+        SNAPSHOTS;
+
+        static SkipMode parse(String value) throws MojoExecutionException {
+            if (value == null || value.trim().isEmpty()) {
+                return FALSE;
+            }
+            try {
+                return valueOf(value.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new MojoExecutionException(
+                        "Unrecognized value '" + value + "' for maven.install.file.skip."
+                                + " Accepted values: true, false, releases, snapshots.",
+                        e);
+            }
+        }
+
+        boolean matchesVersion(String version) {
+            return version != null
+                    && ((this == RELEASES && !ArtifactUtils.isSnapshot(version))
+                            || (this == SNAPSHOTS && ArtifactUtils.isSnapshot(version)));
+        }
+    }
+
     private static final Predicate<String> IS_EMPTY = s -> isNull(s) || s.isEmpty();
 
     private static final Predicate<String> IS_POM_PACKAGING = "pom"::equals;
@@ -195,10 +234,68 @@ public class InstallFileMojo extends AbstractMojo {
 
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
+        SkipMode skipMode = SkipMode.parse(skip);
+        if (skipMode == SkipMode.TRUE) {
+            log.info("Skipping artifact installation");
+            return;
+        }
+
         if (!file.exists()) {
             String message = "The specified file '" + file.getPath() + "' does not exist";
             log.error(message);
             throw new MojoFailureException(message);
+        }
+
+        File embeddedPom = null;
+
+        if (pomFile != null) {
+            processModel(readModel(pomFile));
+        } else {
+            if (Boolean.TRUE.equals(generatePom)) {
+                // generatePom explicitly requested: skip embedded POM
+            } else if (groupId != null && artifactId != null && version != null && packaging != null) {
+                // The operator supplied the complete coordinates: do not let metadata embedded inside the
+                // (potentially untrusted) file silently become the authoritative POM for those coordinates.
+                // A minimal POM is generated below instead; use -DpomFile to install a curated POM.
+                log.info(
+                        "Ignoring any POM embedded in {}: complete coordinates were supplied, so a minimal"
+                                + " POM will be generated instead. Use -DpomFile to install a specific POM.",
+                        file.getName());
+            } else {
+                // Coordinates that were supplied are cross-checked against the embedded POM inside
+                // readingPomFromJarFile(): a mismatch fails the build rather than installing the
+                // embedded POM verbatim at operator-chosen coordinates.
+                embeddedPom = readingPomFromJarFile();
+                pomFile = embeddedPom;
+                if (pomFile != null) {
+                    log.info("Using JAR embedded POM as pomFile");
+                }
+            }
+        }
+
+        try {
+            if (skipMode.matchesVersion(version)) {
+                log.info("Skipping artifact installation");
+                return;
+            }
+            installArtifact();
+        } finally {
+            if (embeddedPom != null) {
+                // noinspection ResultOfMethodCallIgnored
+                embeddedPom.delete();
+            }
+        }
+    }
+
+    private void installArtifact() throws MojoExecutionException, MojoFailureException {
+        if (isNull(groupId) || isNull(artifactId) || isNull(version) || isNull(packaging)) {
+            throw new MojoExecutionException("The artifact information is incomplete: 'groupId', 'artifactId', "
+                    + "'version' and 'packaging' are required.");
+        }
+
+        if (!isValidGroupId(groupId) || !isValidId(artifactId) || !isValidId(packaging) || !isValidVersion(version)) {
+            throw new MojoExecutionException(
+                    "The artifact information is not valid: uses invalid characters or empty/dot-only values.");
         }
 
         RepositorySystemSession repositorySystemSession = session.getRepositorySession();
@@ -219,43 +316,6 @@ public class InstallFileMojo extends AbstractMojo {
             repositorySystemSession = newSession;
             log.debug(
                     "localRepoPath: {}", localRepositoryManager.getRepository().getBasedir());
-        }
-
-        File temporaryPom = null;
-
-        if (pomFile != null) {
-            processModel(readModel(pomFile));
-        } else {
-            if (Boolean.TRUE.equals(generatePom)) {
-                // generatePom explicitly requested: skip embedded POM
-            } else if (groupId != null && artifactId != null && version != null && packaging != null) {
-                // The operator supplied the complete coordinates: do not let metadata embedded inside the
-                // (potentially untrusted) file silently become the authoritative POM for those coordinates.
-                // A minimal POM is generated below instead; use -DpomFile to install a curated POM.
-                log.info(
-                        "Ignoring any POM embedded in {}: complete coordinates were supplied, so a minimal"
-                                + " POM will be generated instead. Use -DpomFile to install a specific POM.",
-                        file.getName());
-            } else {
-                // Coordinates that were supplied are cross-checked against the embedded POM inside
-                // readingPomFromJarFile(): a mismatch fails the build rather than installing the
-                // embedded POM verbatim at operator-chosen coordinates.
-                temporaryPom = readingPomFromJarFile();
-                pomFile = temporaryPom;
-                if (pomFile != null) {
-                    log.info("Using JAR embedded POM as pomFile");
-                }
-            }
-        }
-
-        if (isNull(groupId) || isNull(artifactId) || isNull(version) || isNull(packaging)) {
-            throw new MojoExecutionException("The artifact information is incomplete: 'groupId', 'artifactId', "
-                    + "'version' and 'packaging' are required.");
-        }
-
-        if (!isValidGroupId(groupId) || !isValidId(artifactId) || !isValidId(packaging) || !isValidVersion(version)) {
-            throw new MojoExecutionException(
-                    "The artifact information is not valid: uses invalid characters or empty/dot-only values.");
         }
 
         InstallRequest installRequest = new InstallRequest();
@@ -305,12 +365,13 @@ public class InstallFileMojo extends AbstractMojo {
         }
         verifyContainment(repositorySystemSession, artifactLocalFile);
 
+        File generatedPom = null;
         if (!IS_POM_PACKAGING.test(packaging)) {
             if (isNull(pomFile)) {
                 if (Boolean.TRUE.equals(generatePom) || (generatePom == null && !pomLocalFile.exists())) {
-                    temporaryPom = generatePomFile();
+                    generatedPom = generatePomFile();
                     log.debug("Installing generated POM");
-                    installRequest.addArtifact(new SubArtifact(mainArtifact, "", "pom", temporaryPom));
+                    installRequest.addArtifact(new SubArtifact(mainArtifact, "", "pom", generatedPom));
                 } else if (generatePom == null) {
                     log.debug("Skipping installation of generated POM, already present in local repository");
                 }
@@ -332,9 +393,9 @@ public class InstallFileMojo extends AbstractMojo {
         } catch (InstallationException e) {
             throw new MojoExecutionException(e.getMessage(), e);
         } finally {
-            if (temporaryPom != null) {
+            if (generatedPom != null) {
                 // noinspection ResultOfMethodCallIgnored
-                temporaryPom.delete();
+                generatedPom.delete();
             }
         }
     }
