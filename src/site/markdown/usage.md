@@ -58,3 +58,7 @@ mvn install:install-file -Dfile=your-artifact-1.0.jar \
 
 - the groupId, artifactId, version and packaging of the file to install. These can be taken from the specified pomFile, extracted from the pom.xml inside the artifact, and overridden or specified using the command line. When the pomFile contains a _parent_ section, the parent's groupId can be considered if the groupId is not specified further for the current project or on the command line.
 - the optional `classifier` parameter can be used to [install secondary artifacts](./examples/installing-secondary-artifacts.html) for a project, like a `javadoc` or `sources` JAR. If a classifier is not given, Maven assumes the file is the main artifact for the project.
+
+Set `-Dmaven.install.file.skip=true` to skip `install:install-file`. Use `releases` or `snapshots` to skip only files
+whose artifact version matches, including when the version comes from a POM. The default is `false`.
+The `install:install` goal has its own property, `maven.install.skip`.

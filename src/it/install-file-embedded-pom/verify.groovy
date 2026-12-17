@@ -17,10 +17,13 @@
  * under the License.
  */
 
-assert new File(basedir, "../../local-repo/org/apache/maven/plugins/install/its/minstall52/1.0-SNAPSHOT/minstall52-1.0-SNAPSHOT.jar").exists()
-assert new File(basedir, "../../local-repo/org/apache/maven/plugins/install/its/minstall52/1.0-SNAPSHOT/minstall52-1.0-SNAPSHOT.pom").exists()
+File installed = new File(basedir, "target/file-repo/org/apache/maven/plugins/install/its/minstall52/1.0-SNAPSHOT")
+assert new File(installed, "minstall52-1.0-SNAPSHOT.jar").isFile()
+assert new File(installed, "minstall52-1.0-SNAPSHOT.pom").isFile()
+assert !new File(basedir, "target/skipped-repo").exists()
 
 File buildLog = new File(basedir, 'build.log')
 assert buildLog.exists()
 assert buildLog.text.contains("[INFO] Loading META-INF/maven/org.apache.maven.plugins.install.its/minstall52/pom.xml from")
 assert buildLog.text.contains("[INFO] Using JAR embedded POM as pomFile")
+assert buildLog.text.contains("[INFO] Skipping artifact installation")

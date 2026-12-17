@@ -46,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -119,6 +120,50 @@ public class InstallFileMojoTest {
                 installedArtifact.exists(), "Installed artifact should exist: " + installedArtifact.getAbsolutePath());
 
         assertEquals(5, FileUtils.getFiles(localRepo, null, null).size());
+    }
+
+    @Test
+    @InjectMojo(goal = "install-file")
+    @MojoParameter(name = "skip", value = "true")
+    @MojoParameter(name = "file", value = "${basedir}/missing.jar")
+    void skipsBeforeCheckingTheFile(InstallFileMojo mojo) throws Exception {
+        mojo.execute();
+
+        assertFalse(localRepo.exists());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "false, 1.0, true",
+        "releases, 1.0, false",
+        "releases, 1.0-SNAPSHOT, true",
+        "snapshots, 1.0, true",
+        "snapshots, 1.0-SNAPSHOT, false",
+        "'  Snapshots  ', 1.0-20261201.120000-1, false"
+    })
+    @InjectMojo(goal = "install-file")
+    void selectsInstallationsByPomVersion(String skip, String version, boolean installed, InstallFileMojo mojo)
+            throws Exception {
+        setMojoField(mojo, "skip", skip);
+        installWithPomFileOnly(mojo, pomXml("org.example", "library", version), "library.jar");
+
+        if (installed) {
+            assertInstalled(localRepo, "org/example/library/" + version + "/library-" + version + ".jar");
+        } else {
+            assertFalse(localRepo.exists());
+        }
+    }
+
+    @Test
+    @InjectMojo(goal = "install-file")
+    @MojoParameter(name = "skip", value = "snapshot")
+    @MojoParameter(name = "packaging", value = "jar")
+    @MojoParameter(name = "file", value = "${basedir}/target/maven-install-test-1.0-SNAPSHOT.jar")
+    void rejectsUnknownSkipMode(InstallFileMojo mojo) {
+        MojoExecutionException e = assertThrows(MojoExecutionException.class, mojo::execute);
+
+        assertTrue(e.getMessage().contains("maven.install.file.skip"), e.getMessage());
+        assertFalse(localRepo.exists());
     }
 
     @Test
