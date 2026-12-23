@@ -89,6 +89,8 @@
     <mavenSurefirePluginVersion>${version.maven-surefire-plugin}</mavenSurefirePluginVersion>
 
     <project.build.outputTimestamp>2026-09-11T21:44:13Z</project.build.outputTimestamp>
+    <!-- each IT forks its own Maven; override with -Dinvoker.parallelThreads=N -->
+    <invoker.parallelThreads>0.75C</invoker.parallelThreads>
   </properties>
 
   <dependencies>
@@ -198,6 +200,7 @@
               <groupId>org.apache.maven.plugins</groupId>
               <artifactId>maven-invoker-plugin</artifactId>
               <configuration>
+                <mavenOpts>-XX:TieredStopAtLevel=1 -XX:+UseSerialGC</mavenOpts>
                 <cloneClean>true</cloneClean>
                 <pomIncludes>
                   <pomInclude>*/pom.xml</pomInclude>
